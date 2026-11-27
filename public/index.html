@@ -504,7 +504,15 @@ just a minor visual annoyance.`,
       items.slice(0, 6).forEach(item => {
         const row = document.createElement('div');
         row.className = 'history-row';
-        row.innerHTML = `<div style="display:flex;align-items:flex-start;gap:10px;min-width:0;flex:1;"><span class="badge ${item.severity}" style="flex-shrink:0;">${item.severity}</span><span style="min-width:0;word-break:break-word;">${item.title}</span></div><a href="${item.url}" target="_blank">${item.id} →</a>`;
+        row.innerHTML = `<div style="display:flex;align-items:flex-start;gap:10px;min-width:0;flex:1;"><span class="badge" style="flex-shrink:0;"></span><span style="min-width:0;word-break:break-word;"></span></div><a target="_blank"></a>`;
+        const [badge, title] = row.querySelectorAll('span');
+        const link = row.querySelector('a');
+        // Set values as text, never HTML: titles can contain markup from a pasted bug report.
+        badge.classList.add(item.severity);
+        badge.textContent = item.severity;
+        title.textContent = item.title;
+        link.href = item.url;
+        link.textContent = `${item.id} →`;
         historyList.appendChild(row);
       });
     }
@@ -532,6 +540,7 @@ just a minor visual annoyance.`,
     }
 
     let lastAction = null;
+    let proposalLabels = [];
 
     async function runAnalyze() {
       const bugReport = textarea.value.trim();
@@ -558,6 +567,7 @@ just a minor visual annoyance.`,
 
         if (data.proposal) {
           const p = data.proposal;
+          proposalLabels = Array.isArray(p.labels) ? p.labels : [];
           propTitle.value = p.title || '';
           propSeverity.value = p.severity || 'Medium';
           propPriority.value = p.priority || 'Medium';
@@ -589,7 +599,7 @@ just a minor visual annoyance.`,
         severity: propSeverity.value,
         priority: propPriority.value,
         description: propDescription.value.trim(),
-        labels: [],
+        labels: proposalLabels,
       };
 
       try {
@@ -600,7 +610,7 @@ just a minor visual annoyance.`,
         });
         const data = await res.json();
         if (!res.ok || !data.ticket?.success) {
-          throw new Error(data.error?.message || 'The ticket could not be created.');
+          throw new Error(data.error || 'The ticket could not be created.');
         }
 
         proposalCard.style.display = 'none';
@@ -615,7 +625,7 @@ just a minor visual annoyance.`,
           url: data.ticket.ticket_url,
         });
       } catch (err) {
-        showError('Couldn\u2019t reach Jira', err.message + ' Your analysis above is still saved.');
+        showError('Couldn\u2019t file the ticket', err.message + ' Your analysis above is still saved.');
       }
 
       fileBtn.disabled = false;

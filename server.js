@@ -56,7 +56,8 @@ async function createJiraTicket(input, projectKey) {
       },
       issuetype: { name: 'Bug' },
       priority: { name: input.priority },
-      labels: input.labels,
+      // Jira rejects labels that contain spaces.
+      labels: (input.labels || []).map(l => String(l).trim().replace(/\s+/g, '-')).filter(Boolean),
     },
   };
 
@@ -66,15 +67,28 @@ async function createJiraTicket(input, projectKey) {
       'Authorization': `Basic ${authString}`,
       'Content-Type': 'application/json',
       'Accept': 'application/json',
+      'Accept-Language': 'en-US',
     },
     body: JSON.stringify(body),
   });
+
+  // On bad credentials, Jira Cloud may not return 401: it can treat the request as
+  // anonymous and report a misleading "project does not exist" error instead.
+  const authFailed = response.headers.get('x-seraph-loginreason')?.includes('AUTHENTICATED_FAILED');
+
+  if (response.status === 401 || authFailed) {
+    const error = 'Jira rejected the credentials. Check JIRA_EMAIL and JIRA_API_TOKEN in .env; the token may be expired, revoked, or belong to a different account.';
+    console.error(`\n❌ ${error}`);
+    return { success: false, error };
+  }
 
   const data = await response.json();
 
   if (!response.ok) {
     console.error('\n❌ Jira error:', JSON.stringify(data, null, 2));
-    return { success: false, error: data };
+    const messages = [...(data.errorMessages || []), ...Object.values(data.errors || {})];
+    const error = [...new Set(messages)].join(' ') || `Jira request failed (${response.status}).`;
+    return { success: false, error };
   }
 
   return {
